@@ -99,3 +99,18 @@ Descrip:
 
 - Fixed the Linux arm64 release build: switched from the zig cross-compiler to native musl-gcc on GitHub's arm64 runner
 
+===================== Version2.0.7 (2026-09-18) =====================
+### Bug Fixes
+
+- Fixed a heap buffer overflow in `gz_read_util` (`file_read.c`) that crashed FastqType
+  on FASTQ files whose reads are 512 bp or longer
+  - Cause: the first growth of an unallocated read buffer (`kstring_t`) reserved a
+    fixed 512 bytes instead of `len + n_bytes + 4`, while the first delimiter-free
+    block can hold up to `GZ_BUFF_SIZE` (4 MB) bytes; both the `memcpy` of that block
+    and the terminating `'\0'` were written past the end of the allocation
+  - Impact: memory corruption and a segmentation fault while reading the first long
+    read, before any result was reported; plain, `.gz` and `.bz2` inputs are all
+    affected, since they share the same read routine, and only reads of 512 bp or
+    longer trigger it
+  - Fix: the buffer is now always grown to `len + n_bytes + 4` (rounded up), so the
+    first allocation is sized from the data actually pending
