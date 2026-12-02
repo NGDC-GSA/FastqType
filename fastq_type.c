@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include <time.h>
 #include <inttypes.h>
 #include <math.h>
 
@@ -43,24 +42,6 @@ typedef struct {
     uint64_t mem_size;
     uint64_t max_reads;
 } estimate_t;
-
-
-static char *get_current_time(char *time_buf)
-{
-    time_t c_time;
-    time(&c_time);
-    const struct tm *tm_obj = gmtime(&c_time);
-
-    const int year = tm_obj->tm_year + 1900;
-    const int month = tm_obj->tm_mon + 1;
-    const int day = tm_obj->tm_mday;
-    const int hour = tm_obj->tm_hour + 8;
-    const int minute = tm_obj->tm_min;
-    const int second = tm_obj->tm_sec;
-
-    sprintf(time_buf, "%d-%d-%d %d:%d:%d", year, month, day, hour, minute, second);
-    return time_buf;
-}
 
 
 static long get_max_file_size(const FileObject *file_obj, int *max_file_idx)
@@ -195,16 +176,26 @@ static int fastq_cache_read(const FileObject *file_obj, cache_t *fastq_cache)
             case 0:
                 finish = 1; break;  /* end of the file (EOF) */
             case -1:
-                return -1;  /* unexpected end of fastq file */
+                fprintf(stderr,
+                        "[FileError:fastq_cache_read:101] unexpected end of fastq file %s (truncated file) is detected!\n",
+                        get_path_basename(file_obj->file_name[i]));
+                return -1;
             case -2:
                 line_num = f_cache->n * 4 + 1;
-                fprintf(stderr, "[FormatError:fastq_cache_read:201] incomplete fastq read '%s' is detected!\n", f_cache->reads[idx].name.s);
-                fprintf(stderr, "[*] File%d: the line number of the error read is %" PRIu64 "!\n", i+1, line_num);
+                fprintf(stderr,
+                        "[FormatError:fastq_cache_read:201] incomplete fastq read '%s' is detected!\n",
+                        f_cache->reads[idx].name.s);
+                fprintf(stderr,
+                        "[*] File%d: the line number of the error read is %" PRIu64 "!\n",
+                        i+1, line_num);
                 return -2;
             case -3: /* failed to detect line breaks('\n') */
                 line_num = f_cache->n * 4 + 1;
-                fprintf(stderr, "[FormatError:fastq_cache_read:212] failed to detect line breaks('\\n') in the READ!\n");
-                fprintf(stderr, "[*] File%d: the line number of the error read is %" PRIu64 "!\n", i+1, line_num);
+                fprintf(stderr,
+                        "[FormatError:fastq_cache_read:212] failed to detect line breaks('\\n') in the READ!\n");
+                fprintf(stderr,
+                        "[*] File%d: the line number of the error read is %" PRIu64 "!\n",
+                        i+1, line_num);
                 return -3;
             default:
                 f_cache->n++; break;  /* normal reading of the fastq file (ret==1) */
@@ -214,8 +205,11 @@ static int fastq_cache_read(const FileObject *file_obj, cache_t *fastq_cache)
     /* check whether all caches have same number of reads */
     for (int i=1; i < file_obj->n; i++) {
         if(fastq_cache[i].n != fastq_cache[0].n) {
-            fprintf(stderr, "[FormatError:fastq_cache_read:202] the number of reads cached is different!\n");
-            fprintf(stderr, "[*] File1: %" PRId64 "  <--> File%d: %" PRId64 "\n", (int64_t)fastq_cache[0].n, i+1, (int64_t)fastq_cache[i].n);
+            fprintf(stderr,
+                    "[FormatError:fastq_cache_read:202] the number of reads cached is different!\n");
+            fprintf(stderr,
+                    "[*] File1: %" PRId64 "  <--> File%d: %" PRId64 "\n",
+                    (int64_t)fastq_cache[0].n, i+1, (int64_t)fastq_cache[i].n);
             return -4;
         }
     }
@@ -296,9 +290,6 @@ static int32_t quality_phred_check(const cache_t *fastq_cache, const uint32_t n_
 
 int main(const int argc, char **argv)
 {
-    char buf[32];
-    int status = 0;
-
     if (argc < 2) {
         fprintf(stderr, "Author: XiaolongZhang (zhangxiaolong@big.ac.cn)\n");
         fprintf(stderr, "usage: fastqtype (v%s) <input_list.txt>\n", FASTQ_TYPE_VERSION_STRING);
@@ -311,9 +302,7 @@ int main(const int argc, char **argv)
     }
 
     cache_t *fastq_cache = fastq_cache_init(file_obj->n);
-    status = fastq_cache_read(file_obj, fastq_cache);
-    if (status < 0) {
-        fprintf(stderr, "[%s] Failed to read the fastq file!\n", get_current_time(buf));
+    if (fastq_cache_read(file_obj, fastq_cache) < 0) {
         exit(-3);
     }
 
