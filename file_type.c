@@ -166,38 +166,30 @@ static const char *tag_name(const tag_t tag)
 {
     switch (tag)
     {
-        case TAG_R1: return "R1";
-        case TAG_R2: return "R2";
-        case TAG_R3: return "R3";
-        case TAG_I1: return "I1";
-        case TAG_I2: return "I2";
-        default:     return "Unknown";
+        case TAG_R1: return "r1";
+        case TAG_R2: return "r2";
+        case TAG_R3: return "r3";
+        case TAG_I1: return "i1";
+        case TAG_I2: return "i2";
+        default:     return "unknown";
     }
 }
 
 
 static tag_t detect_sc_tag(const char *filename)
 {
-    const struct {
-        const char *text;
-        tag_t tag;
-        int l_tag;
-    } table[] = {
-        {.text = "_R1", .tag = TAG_R1, .l_tag = 3},
-        {.text = "_R2", .tag = TAG_R2, .l_tag = 3},
-        {.text = "_R3", .tag = TAG_R3, .l_tag = 3},
-        {.text = "_I1", .tag = TAG_I1, .l_tag = 3},
-        {.text = "_I2", .tag = TAG_I2, .l_tag = 3},
-    };
-
-    for (size_t i = 0; i < sizeof(table)/sizeof(table[0]); ++i) {
-        const char *p = strstr(filename, table[i].text);
-        if (!p)
+    for (size_t end = strlen(filename); end >= 4; --end) {
+        /* find the tag start, e.g. _r1 */
+        const char *p = filename + (end - 4);
+        if (p[0] != '_' || (p[3] != '.' && p[3] != '_'))
             continue;
 
-        const char next = p[table[i].l_tag];
-        if (next == '.' || next == '_')  /* _R1.fq.gz or _R1_001.fq.gz */
-            return table[i].tag;
+        /* determine the tag name */
+        for (tag_t tag = TAG_R1; tag <= TAG_I2; ++tag) {
+            const char *name = tag_name(tag);
+            if (p[1] == name[0] && p[2] == name[1])
+                return tag;
+        }
     }
 
     return TAG_X;
@@ -298,14 +290,14 @@ int single_cell_check(const FileObject *file_obj, const cache_t *fastq_cache)
     /* determine library type */
     switch (tag_mask) {
         case MASK_TYPE1:
-            type_name = "Single Cell Type1 (R1/R2/I1/I2)";
-            expect_order = "R2 > R1 > I1 >= I2";
+            type_name = "Single Cell Type1 (r1/r2/i1/i2)";
+            expect_order = "r2 > r1 > i1 >= i2";
             check_func = single_cell_type1;
             break;
 
         case MASK_TYPE2:
-            type_name = "Single Cell Type2 (R1/R2/R3/I1)";
-            expect_order = "R1 >= R3 > R2 > I1";
+            type_name = "Single Cell Type2 (r1/r2/r3/i1)";
+            expect_order = "r1 >= r3 > r2 > i1";
             check_func = single_cell_type2;
             break;
 

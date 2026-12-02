@@ -28,7 +28,7 @@ __DEPENDENCE__<br>
 
 * It supports both **plain FASTQ** (`.fastq` / `.fq`) and **compressed FASTQ** (`.fastq.gz` / `.fq.gz` / `.fastq.bz2`) as input.
 
-* For single-cell data, FastqType detects read-type tags (`_R1`, `_R2`, `_R3`, `_I1`, `_I2`) embedded in filenames and validates that files are ordered correctly by average read length — a common requirement for single-cell analysis pipelines.
+* For single-cell data, FastqType detects read-type tags (`_r1`, `_r2`, `_r3`, `_i1`, `_i2`) embedded in filenames and validates that files are ordered correctly by average read length — a common requirement for single-cell analysis pipelines.
 
 
 
@@ -90,10 +90,10 @@ fastqtype <input_list.txt>
 
 **Example `input_list.txt`:**
 ```
-/home/user/data/sample_R1.fastq.gz
-/home/user/data/sample_R2.fastq.gz
-/home/user/data/sample_I1.fastq.gz
-/home/user/data/sample_I2.fastq.gz
+/home/user/data/sample_r1.fastq.gz
+/home/user/data/sample_r2.fastq.gz
+/home/user/data/sample_i1.fastq.gz
+/home/user/data/sample_i2.fastq.gz
 ```
 
 
@@ -127,8 +127,8 @@ FastqType determines the library type based on the number of input files:
 
   | Library Type | Required Tags     | Expected Order (by avg read length) |
   |--------------|-------------------|-------------------------------------|
-  | Type 1       | R1, R2, I1, I2    | R2 > R1 > I1 ≥ I2                   |
-  | Type 2       | R1, R2, R3, I1    | R1 ≥ R3 > R2 > I1                   |
+  | Type 1       | r1, r2, i1, i2     | r2 > r1 > i1 ≥ i2                   |
+  | Type 2       | r1, r2, r3, i1     | r1 ≥ r3 > r2 > i1                   |
 
   On success:
   ```
@@ -164,20 +164,21 @@ IIIIIIIIIIII...
 
 ## 5.2 Filename Convention for Single-Cell Data
 
-Single-cell FASTQ files must include one of the following tags in their filenames, immediately followed by a dot (`.`) or file extension:
+Single-cell FASTQ filenames must include a lowercase tag immediately followed by a dot (`.`) or an underscore (`_`). If more than one tag meets this rule, FastqType uses the rightmost one.
 
 | Tag | Meaning      |
 |-----|--------------|
-| _R1 | Read 1       |
-| _R2 | Read 2       |
-| _R3 | Read 3       |
-| _I1 | Index 1      |
-| _I2 | Index 2      |
+| _r1 | Read 1       |
+| _r2 | Read 2       |
+| _r3 | Read 3       |
+| _i1 | Index 1      |
+| _i2 | Index 2      |
 
 **Valid examples:**
-- `sample_R1.fastq.gz`
-- `sample_R2.fq.gz`
-- `sample_I1.fastq`
+- `sample_r1.fastq.gz`
+- `sample_r10_r1.fq.gz` (the final `_r1` identifies read 1)
+- `sample_r2_001.fq.gz`
+- `sample_i1.fastq.gz`
 
 ## 5.3 Output
 
@@ -206,7 +207,7 @@ BloomMemory: 8 (GB)
 FastqType reports errors to stderr in the format `[<Type>:<function>:<code>] <message>`, e.g.:
 
 ```
-[SysError:gz_stream_open:008] failed to open gzip file of (sample_R1.fastq.gz)!
+[SysError:gz_stream_open:008] failed to open gzip file of (sample_r1.fastq.gz)!
 [FormatError:fastq_cache_read:201] incomplete fastq read '@read1' is detected!
 ```
 

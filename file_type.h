@@ -27,18 +27,18 @@ typedef struct __type_t {
 
 typedef enum {
     TAG_X = -1,  // Unknown tag
-    TAG_R1,      // _R1
-    TAG_R2,      // _R2
-    TAG_R3,      // _R3
-    TAG_I1,      // _I1
-    TAG_I2       // _I2
+    TAG_R1,      // _r1
+    TAG_R2,      // _r2
+    TAG_R3,      // _r3
+    TAG_I1,      // _i1
+    TAG_I2       // _i2
 } tag_t;
 
 
 #define TAG_MASK(tag) (1u << (tag))
 
 /* single cell type 1
- * _R1, _R2, _I1, _I2  —  expected avg len order: R2 > R1 > I1 >= I2
+ * _r1, _r2, _i1, _i2  —  expected avg len order: r2 > r1 > i1 >= i2
  */
 #define MASK_TYPE1 \
     ( TAG_MASK(TAG_R1) | \
@@ -47,7 +47,7 @@ typedef enum {
       TAG_MASK(TAG_I2) )
 
 /* single cell type 2
- * _R1, _R2, _R3, _I1  —  expected avg len order: R1 >= R3 > R2 > I1
+ * _r1, _r2, _r3, _i1  —  expected avg len order: r1 >= r3 > r2 > i1
  */
 #define MASK_TYPE2 \
     ( TAG_MASK(TAG_R1) | \
@@ -89,12 +89,12 @@ int file_type_check(const FileObject *file_obj, FILE *err_fp);
   @return              status: 0 -> OK, -1 -> format error
   @discussion:
     Single-cell data files contain read-type tags in their filenames:
-      Type 1: _R1, _R2, _I1, _I2  —  expected avg len order: R2 > R1 > I1 >= I2
-      Type 2: _R1, _R2, _R3, _I1  —  expected avg len order: R1 >= R3 > R2 > I1
+      Type 1: _r1, _r2, _i1, _i2  —  expected avg len order: r2 > r1 > i1 >= i2
+      Type 2: _r1, _r2, _r3, _i1  —  expected avg len order: r1 >= r3 > r2 > i1
 
-    The function determines the type by detecting the presence of _R3,
-    then validates whether the files (sorted by average read length descending)
-    match the expected tag order.
+    The function uses the rightmost tag followed by '.' or '_' in each filename.
+    It determines the type from the tag combination and checks the tag order
+    after sorting the files by descending average read length.
  */
 int single_cell_check(const FileObject *file_obj, const cache_t *fastq_cache);
 
