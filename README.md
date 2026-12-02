@@ -4,14 +4,14 @@ A lightweight tool for detecting the library type of FASTQ sequencing data and e
 
 
 __PROGRAM: FastqType__<br>
-__VERSION: 2.0.7__<br>
+__VERSION: 2.0.8__<br>
 __PLATFORM: Linux / macOS / Windows__<br>
 __ARCHITECTURE: x86_64 / ARM64__<br>
 __COMPILER: gcc / clang (C99)__<br>
 __AUTHOR: Xiaolong Zhang__<br>
 __EMAIL: zhangxiaolong@big.ac.cn__<br>
 __DATE:   2024-04-26__<br>
-__UPDATE: 2026-09-18__<br>
+__UPDATE: 2026-12-02__<br>
 __DEPENDENCE__<br>
 * __cmake (>= 3.16) and a C compiler (gcc or clang)__<br>
 * __zlib / libbz2 are bundled in the `external/` directory and built from source, no system library is needed__<br>

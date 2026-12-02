@@ -114,3 +114,18 @@ Descrip:
     longer trigger it
   - Fix: the buffer is now always grown to `len + n_bytes + 4` (rounded up), so the
     first allocation is sized from the data actually pending
+
+===================== Version2.0.8 (2026-12-02) =====================
+### Bug Fixes
+
+- Fixed single-cell read tag detection in filenames such as `sample_r10_r1.fq.gz`.
+  FastqType selects the rightmost lowercase tag (`_r1`, `_r2`, `_r3`, `_i1` or
+  `_i2`) followed by a dot or underscore. In this example it skips `_r10`
+  and identifies the file as read 1. Diagnostics also use lowercase tag names.
+- Cache read failures now identify the affected FASTQ file when the input stream
+  reports an error. The caller exits after the diagnostic.
+
+### Changes
+
+- Changed `MaximumReads` to report the next whole million above the estimated
+  read count. Estimates below one million now display as `1 (Million)`.
