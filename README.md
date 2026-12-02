@@ -141,6 +141,8 @@ FastqType determines the library type based on the number of input files:
 
 FastqType estimates the memory (in GB) needed for a Bloom filter based on the largest input file size and average read length. This helps users plan resource allocation for downstream deduplication tools.
 
+`MaximumReads` reports the next whole million above the estimated read count. For example, an estimate of 999,999 reads displays as `1 (Million)`, and an estimate of exactly 1,000,000 reads displays as `2 (Million)`.
+
 ```
 MaximumReads: <n> (Million)
 BloomMemory: <n> (GB)

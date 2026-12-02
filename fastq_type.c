@@ -120,7 +120,7 @@ static estimate_t bloom_memory_estimate(const FileObject *file_obj, const cache_
     uint64_t mem_size = (uint64_t)ceil(-1 * log(BLOOM_ERROR) * (double)max_item / 0.6185);  /* in bits */
     mem_size = mem_size / 8 / 1073741824;  /* in GB */
     est.mem_size = mem_size - mem_size % 5 + 5;
-    est.max_reads = max_item / 1000000;  /* convert to million */
+    est.max_reads = max_item / 1000000 + 1;  /* convert to million */
 
     return est;
 }
