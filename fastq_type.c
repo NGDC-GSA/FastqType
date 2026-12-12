@@ -296,9 +296,9 @@ static int32_t quality_phred_check(const cache_t *fastq_cache, const uint32_t n_
 
 int main(const int argc, char **argv)
 {
-    if (argc < 2) {
+    if (argc != 3 || (strcmp(argv[2], "0") != 0 && strcmp(argv[2], "1") != 0)) {
         fprintf(stderr, "Author: XiaolongZhang (zhangxiaolong@big.ac.cn)\n");
-        fprintf(stderr, "usage: fastqtype (v%s) <input_list.txt>\n", FASTQ_TYPE_VERSION_STRING);
+        fprintf(stderr, "usage: fastqtype (v%s) <input_list.txt> <is_single_cell>\n", FASTQ_TYPE_VERSION_STRING);
         exit(-1);
     }
 
@@ -312,11 +312,8 @@ int main(const int argc, char **argv)
         exit(-3);
     }
 
-    /* check whether the input files are single-cell */
-    if (file_obj->n <= 2)  /* normal single-end or pair-end fastq file */
-        fprintf(stdout, "SingleCell: Not Single Cell!\n");
-
-    else {  /* check whether the order of the single-cell files is correct */
+    const int is_single_cell = argv[2][0] == '1';
+    if (is_single_cell) {
         if (single_cell_check(file_obj, fastq_cache) < 0) {
             fprintf(stdout, "SingleCell: Check Failed!\n");
             exit(-3);
