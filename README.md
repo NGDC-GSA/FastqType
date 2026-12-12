@@ -1,6 +1,6 @@
 FastqType
 =========================
-A lightweight tool for detecting the library type of FASTQ sequencing data and estimating memory requirements for downstream processing.
+A lightweight tool for checking FASTQ submissions and estimating memory requirements for downstream processing.
 
 
 __PROGRAM: FastqType__<br>
@@ -21,16 +21,12 @@ __DEPENDENCE__<br>
 # 1. Description
 
 * FastqType is a lightweight pre-processing tool for FASTQ sequencing data. It performs two primary functions:
-  - **Library type detection:** Identifies whether the input FASTQ files belong to standard paired-end sequencing or single-cell sequencing, and verifies the correctness of single-cell file ordering.
+  - **FASTQ validation** checks the input format and quality encoding. In single-cell mode it also validates filename tags and, for paired-end data, average read lengths.
   - **Memory estimation:** Estimates the memory required for a Bloom filter, which is useful for downstream duplicate-removal tools (e.g., FastqCheck).
 
 * It is **cross-platform**, running on Linux, macOS and Windows (x86_64 / ARM64).
 
-* It supports both **plain FASTQ** (`.fastq` / `.fq`) and **compressed FASTQ** (`.fastq.gz` / `.fq.gz` / `.fastq.bz2`) as input.
-
-* For single-cell data, FastqType detects read-type tags (`_r1`, `_r2`, `_r3`, `_i1`, `_i2`) embedded in filenames and validates that files are ordered correctly by average read length — a common requirement for single-cell analysis pipelines.
-
-
+* Input files must be compressed with gzip or bzip2.
 
 # 2. Building
 
@@ -79,14 +75,22 @@ source is only needed if you want to customize the build.
 # 3. Usage
 
 ```
-fastqtype <input_list.txt>
+fastqtype <input_list.txt> <is_single_cell>
 ```
 
 **Arguments:**
 
 | Argument         | Description                                                         |
 |------------------|---------------------------------------------------------------------|
-| `input_list.txt` | A text file containing the full paths of FASTQ files, one per line. |
+| `input_list.txt` | A nonempty text file containing the full paths of FASTQ files, one per line. |
+| `is_single_cell` | Required. Use `0` for general checks only or `1` to also run single-cell checks. |
+
+```bash
+fastqtype input_list.txt 0
+fastqtype input_list.txt 1
+```
+
+Existing callers must supply the second argument. File count no longer selects the mode.
 
 **Example `input_list.txt`:**
 ```
@@ -114,28 +118,34 @@ Before processing, FastqType validates each input file by reading its magic-numb
 
 For `.gz` and `.bz2` files, it further decompresses and checks that the content starts with `@` (the FASTQ record marker). If the extension has been renamed (e.g., `data.tar.gz` → `data.gz`), a descriptive error is reported.
 
-## 4.2 Library Type Detection
+## 4.2 Single-cell validation
 
-FastqType determines the library type based on the number of input files:
+Both modes run the general FASTQ checks. Mode `0` skips single-cell validation and omits the `SingleCell` line.
 
-- **1 or 2 files:** Standard single-end or paired-end FASTQ data. Outputs:
-  ```
-  SingleCell: Not Single Cell!
-  ```
+Mode `1` accepts one to four files in any order. Each must have a recognized, unique tag (see section 5.2). FastqType checks the set of tags against 14 allowed combinations. All require R1. R2, R3 and I2 cannot all occur together.
 
-- **4 files:** Treated as single-cell data. The program detects the library type from filename tags and validates file ordering:
+### Paired-end sets (R2 present)
 
-  | Library Type | Required Tags     | Expected Order (by avg read length) |
-  |--------------|-------------------|-------------------------------------|
-  | Type 1       | r1, r2, i1, i2     | r2 > r1 > i1 ≥ i2                   |
-  | Type 2       | r1, r2, r3, i1     | r1 ≥ r3 > r2 > i1                   |
+For these six sets, each tag in the right column stands for its file's mean read length. FastqType uses the first 10,000 reads per file, or all reads if fewer are available. It compares the means before rounding. Files must have the same number of cached reads.
 
-  On success:
-  ```
-  SingleCell: Check Passed!
-  ```
+| Submitted tags | Required mean lengths |
+| --- | --- |
+| R1, R2 | R2 ≥ R1 |
+| R1, R2, I1 | R2 ≥ R1 > I1 |
+| R1, R2, I2 | R2 ≥ R1 > I2 |
+| R1, R2, I1, I2 | R2 ≥ R1 > I2 ≥ I1 |
+| R1, R2, R3 | R1 ≥ R3 > R2 |
+| R1, R2, R3, I1 | R1 ≥ R3 > R2 and R2 < I1 |
 
-  On failure, the expected and observed orders are printed for diagnosis.
+When R3 and I1 are both present, I1 only needs to be longer than R2.
+
+### Single-end sets (R2 absent)
+
+R1 is required. Any subset of R3, I1 and I2 may accompany it, giving eight combinations including R1 alone. All eight skip mean-length comparisons. General checks, including the cached read count check, still apply.
+
+The command accepts no platform or library subtype argument. For example, R1 and I1 pass the single-end tag check even if the submitter accidentally omitted R2 from a paired-end submission.
+
+Mode `1` prints `SingleCell: Check Passed!` on success. A single-cell validation failure prints `SingleCell: Check Failed!` to stdout, details to stderr, and exits with a nonzero status.
 
 ## 4.3 Memory Estimation
 
@@ -155,7 +165,7 @@ BloomMemory: <n> (GB)
 
 ## 5.1 FASTQ Input Format
 
-FastqType accepts both plain FASTQ (`.fastq`, `.fq`) and compressed FASTQ (`.fastq.gz`, `.fq.gz`, `.fastq.bz2`, `.fq.bz2`) as input. Each FASTQ file should follow the standard four-line-per-read format:
+FastqType accepts compressed FASTQ (`.fastq.gz`, `.fq.gz`, `.fastq.bz2`, `.fq.bz2`) as input. Each FASTQ file should follow the standard four-line-per-read format:
 
 ```
 @read_identifier
@@ -166,7 +176,7 @@ IIIIIIIIIIII...
 
 ## 5.2 Filename Convention for Single-Cell Data
 
-Single-cell FASTQ filenames must include a lowercase tag immediately followed by a dot (`.`) or an underscore (`_`). If more than one tag meets this rule, FastqType uses the rightmost one.
+FastqType searches the basename for a case-insensitive tag starting with an underscore and immediately followed by a dot (`.`) or an underscore (`_`). The rightmost matching tag wins. For example, `sample_R1_r2_001.fq.gz` is R2, and `sample_R10.fq.gz` has no valid tag.
 
 | Tag | Meaning      |
 |-----|--------------|
@@ -179,8 +189,8 @@ Single-cell FASTQ filenames must include a lowercase tag immediately followed by
 **Valid examples:**
 - `sample_r1.fastq.gz`
 - `sample_r10_r1.fq.gz` (the final `_r1` identifies read 1)
-- `sample_r2_001.fq.gz`
-- `sample_i1.fastq.gz`
+- `sample_R2_001.fq.gz`
+- `sample_I1.fastq.gz`
 
 ## 5.3 Output
 
@@ -196,7 +206,6 @@ BloomMemory: 16 (GB)
 Or for non-single-cell data:
 
 ```
-SingleCell: Not Single Cell!
 PhredValue: 33
 MaximumReads: 456 (Million)
 BloomMemory: 8 (GB)
@@ -217,7 +226,7 @@ FastqType reports errors to stderr in the format `[<Type>:<function>:<code>] <me
 |---------------|------------------------------------------------------------|
 | `SysError`    | System-level errors (cannot open file, out of memory, ...) |
 | `FileError`   | File format errors (unsupported format, renamed extension, truncated file) |
-| `FormatError` | FASTQ format errors (incomplete reads, phred mismatch, single-cell ordering) |
+| `FormatError` | FASTQ format errors (incomplete reads, phred mismatch, single-cell tags or read lengths) |
 
 ## 6.1 SysError (system-level errors, 001 - 019)
 
@@ -241,7 +250,7 @@ FastqType reports errors to stderr in the format `[<Type>:<function>:<code>] <me
 | `016` | `gz_stream_open` | failed to open a normal file of (`XXX`)!                              |
 | `019` | `get_max_file_size` | failed to read the given file `XXX`                                |
 
-## 6.2 FileError (file format errors, 101 - 107)
+## 6.2 FileError (file format errors, 101 - 108)
 
 | Code | Origin          | Message                                                                 |
 |------|-----------------|-------------------------------------------------------------------------|
@@ -252,6 +261,7 @@ FastqType reports errors to stderr in the format `[<Type>:<function>:<code>] <me
 | `105` | `file_type_check` | unsupported bzip2 file format of (.XXX.bz2), please do not rename the original suffix of the filename (Err: `XXX`)! |
 | `106` | `file_type_check` | the file format of `XXX` may be (.`XXX`.bz2), please do not rename the original suffix of the filename! |
 | `107` | `file_type_check` | the file format of `XXX` may be (.`XXX`), please do not rename the original suffix of the filename! |
+| `108` | `read_file_list` | empty input file list! |
 
 ## 6.3 FormatError (fastq format errors, 201 - 217)
 
@@ -262,7 +272,7 @@ FastqType reports errors to stderr in the format `[<Type>:<function>:<code>] <me
 | `203` | `windows_break_check`   | windows break ('\r\n') is detected in the fastq file!                  |
 | `204` | `phred_check`           | the phred value of the given files is different!                       |
 | `212` | `fastq_cache_read`      | failed to detect line breaks('\n') in the READ!                        |
-| `213` | `single_cell_check`     | expected 4 single-cell files, but got `XXX`!                           |
+| `213` | `single_cell_check`     | expected 1 to 4 single-cell files, but got `XXX`!                           |
 | `214` | `single_cell_check`     | unrecognized read tag is detected from `XXX`!                          |
 | `215` | `single_cell_check`     | duplicated tag (`XXX`) is detected!                                    |
 | `216` | `single_cell_check`     | unsupported single-cell tag combination!                               |
@@ -271,7 +281,7 @@ FastqType reports errors to stderr in the format `[<Type>:<function>:<code>] <me
 **Notes:**
 
 * Codes `205` - `211` are reserved by the downstream FastqCheck tool and are not emitted by FastqType.
-* For single-cell data, when file ordering is incorrect (code `217`), both the expected and observed orders (with average read lengths) are printed to help users reorder their input files.
+* Code `217` reports the required relationship and the observed mean for each submitted tag. Reordering the file list does not change the result.
 
 
 
