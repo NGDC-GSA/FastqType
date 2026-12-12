@@ -53,8 +53,13 @@ FileObject *read_file_list(char *file_list)
         char *fn = file_name_copy(buf);
         file_obj->file_name[file_obj->n] = fn;
         file_obj->gz_hd[file_obj->n++] = gz_stream_open(fn, "r");
-    } fclose(file_fp);
+    }
+    fclose(file_fp);
 
+    if (file_obj->n == 0) {
+        fprintf(stderr, "[FileError:read_file_list:108] empty input file list!\n");
+        exit(-2);
+    }
     return file_obj;
 }
 
@@ -242,16 +247,16 @@ GzStream *gz_stream_open(char *file, char *mode)
                 fprintf(stderr, "[SysError:gz_stream_open:004] can not open bz2 file of (%s)!\n", err_fn);
                 exit(0);
             }
-            fread(buf, 1, 4, f);  /* read the magic number of the bzip2 file */
+            const size_t n = fread(buf, 1, sizeof(buf), f);
             fseek(f, 0, SEEK_SET);
-            if (buf[0]==0x42 && buf[1]==0x5a && buf[2]==0x68) {
+            if (n >= 3 && buf[0]==0x42 && buf[1]==0x5a && buf[2]==0x68) {
                 gz->stream.fp = bz2_handle_open(f, "r", err_fn);
                 gz->stream.read = bz2_read;
                 gz->stream.close = bz2_close;
             } else {
                 fclose(f);
                 fprintf(stderr, "[SysError:gz_stream_open:006] the file of (%s) is neither a real bzip2(.bz2) file nor a stander fastq file!\n", err_fn);
-                exit(0);
+                exit(-2);
             }
         }
         else{ /* open a .gz or a normal txt file for reading */
@@ -261,15 +266,15 @@ GzStream *gz_stream_open(char *file, char *mode)
                 fprintf(stderr, "[SysError:gz_stream_open:007] failed to open file of (%s)!\n", err_fn);
                 exit(0);
             }
-            fread(buf, 1, 4, f);  /* read the magic number of the gzip file */
+            const size_t n = fread(buf, 1, sizeof(buf), f);
             fclose(f);  /* the FILE handle is used for magic number detection only */
-            if (buf[0]==0x1f && buf[1]==0x8b || buf[0]=='@') {
+            if ((n >= 2 && buf[0]==0x1f && buf[1]==0x8b) || (n && buf[0]=='@')) {
                 gz->stream.fp = gz_handle_open(file, "r", err_fn);
                 gz->stream.read = gz_read;
                 gz->stream.close = gz_close;
             } else {
                 fprintf(stderr, "[SysError:gz_stream_open:009] the file of (%s) is neither a real gzip(.gz) file nor a stander fastq file!\n", err_fn);
-                exit(0);
+                exit(-2);
             }
         }
     }

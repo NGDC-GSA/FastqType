@@ -31,37 +31,12 @@ typedef enum {
     TAG_R2,      // _r2
     TAG_R3,      // _r3
     TAG_I1,      // _i1
-    TAG_I2       // _i2
+    TAG_I2,      // _i2
+    TAG_COUNT
 } tag_t;
 
 
 #define TAG_MASK(tag) (1u << (tag))
-
-/* single cell type 1
- * _r1, _r2, _i1, _i2  —  expected avg len order: r2 > r1 > i1 >= i2
- */
-#define MASK_TYPE1 \
-    ( TAG_MASK(TAG_R1) | \
-      TAG_MASK(TAG_R2) | \
-      TAG_MASK(TAG_I1) | \
-      TAG_MASK(TAG_I2) )
-
-/* single cell type 2
- * _r1, _r2, _r3, _i1  —  expected avg len order: r1 >= r3 > r2 > i1
- */
-#define MASK_TYPE2 \
-    ( TAG_MASK(TAG_R1) | \
-      TAG_MASK(TAG_R2) | \
-      TAG_MASK(TAG_R3) | \
-      TAG_MASK(TAG_I1) )
-
-
-typedef struct {
-    int file_idx;
-    tag_t tag;
-    double avg_len;
-} info_t;
-
 
 /*!
   @function: validate file format and detect renamed file extensions
@@ -83,18 +58,14 @@ int file_type_check(const FileObject *file_obj, FILE *err_fp);
 
 
 /*!
-  @function: check single-cell file order by average read length
-  @param  file_obj     the file object containing file names
-  @param  fastq_cache  cached read data (first CACHE_SIZE reads per file)
-  @return              status: 0 -> OK, -1 -> format error
+  @function: validate a single-cell submission independently of file order
+  @param  file_obj     input paths with case-insensitive read tags
+  @param  fastq_cache  nonempty caches in file order (up to CACHE_SIZE reads each)
+  @return              0 on success, negative on a format error
   @discussion:
-    Single-cell data files contain read-type tags in their filenames:
-      Type 1: _r1, _r2, _i1, _i2  —  expected avg len order: r2 > r1 > i1 >= i2
-      Type 2: _r1, _r2, _r3, _i1  —  expected avg len order: r1 >= r3 > r2 > i1
-
-    The function uses the rightmost tag followed by '.' or '_' in each filename.
-    It determines the type from the tag combination and checks the tag order
-    after sorting the files by descending average read length.
+    The rightmost _R1, _R2, _R3, _I1 or _I2 followed by '.' or '_' wins.
+    Check the tag set for all submissions. Only sets containing R2 require
+    comparisons of average read lengths.
  */
 int single_cell_check(const FileObject *file_obj, const cache_t *fastq_cache);
 
