@@ -5,6 +5,7 @@
     > Created Time: 2022年11月03日 星期四 09时37分12秒
  ************************************************************************/
 
+#include <ctype.h>
 #include "file_type.h"
 #include "file_read.h"
 
@@ -184,10 +185,10 @@ static tag_t detect_sc_tag(const char *filename)
         if (p[0] != '_' || (p[3] != '.' && p[3] != '_'))
             continue;
 
-        /* determine the tag name */
-        for (tag_t tag = TAG_R1; tag <= TAG_I2; ++tag) {
+        const int prefix = tolower((unsigned char)p[1]);
+        for (tag_t tag = TAG_R1; tag < TAG_COUNT; ++tag) {
             const char *name = tag_name(tag);
-            if (p[1] == name[0] && p[2] == name[1])
+            if (prefix == name[0] && p[2] == name[1])
                 return tag;
         }
     }
@@ -208,124 +209,105 @@ static double calc_avg_length(const cache_t *cache)
 }
 
 
-static int cmp_avg_len(const void *a,const void *b)
+/* The union of the 14 allowed sets requires R1. With R2 and R3
+ * together only I1 is optional. Otherwise, either index is optional. */
+static int valid_sc_combination(uint32_t mask)
 {
-    const info_t *x = a;
-    const info_t *y = b;
-
-    if (x->avg_len < y->avg_len) return 1;
-    if (x->avg_len > y->avg_len) return -1;
-    return 0;
+    const uint32_t incompatible = TAG_MASK(TAG_R2) | TAG_MASK(TAG_R3) | TAG_MASK(TAG_I2);
+    return (mask & TAG_MASK(TAG_R1)) && (mask & incompatible) != incompatible;
 }
 
 
-static int single_cell_type1(const info_t info[4])
+/* Return the failed rule, or NULL if the cached means satisfy it. */
+static const char *check_sc_lengths(uint32_t mask, const double avg[TAG_COUNT])
 {
-    return
-        info[0].tag == TAG_R2 &&
-        info[1].tag == TAG_R1 &&
-        (
-            (info[2].tag == TAG_I1 && info[3].tag == TAG_I2) ||
-            (info[2].tag == TAG_I2 && info[3].tag == TAG_I1)
-        );
-}
+    const double r1 = avg[TAG_R1], r2 = avg[TAG_R2], r3 = avg[TAG_R3];
+    const double i1 = avg[TAG_I1], i2 = avg[TAG_I2];
+    const int has_i1 = (mask & TAG_MASK(TAG_I1)) != 0;
+    const int has_i2 = (mask & TAG_MASK(TAG_I2)) != 0;
 
+    if (mask & TAG_MASK(TAG_R3)) {
+        if (has_i1)
+            return r1 >= r3 && r3 > r2 && r2 < i1 ? NULL : "r1 >= r3 > r2 and r2 < i1";
+        return r1 >= r3 && r3 > r2 ? NULL : "r1 >= r3 > r2";
+    }
 
-static int single_cell_type2(const info_t info[4])
-{
-    return
-        (
-            (info[0].tag == TAG_R1 && info[1].tag == TAG_R3) ||
-            (info[0].tag == TAG_R3 && info[1].tag == TAG_R1)
-        ) &&
-        info[2].tag == TAG_R2 &&
-        info[3].tag == TAG_I1;
+    if (has_i1 && has_i2)
+        return r2 >= r1 && r1 > i2 && i2 >= i1 ? NULL : "r2 >= r1 > i2 >= i1";
+    if (has_i2)
+        return r2 >= r1 && r1 > i2 ? NULL : "r2 >= r1 > i2";
+    if (has_i1)
+        return r2 >= r1 && r1 > i1 ? NULL : "r2 >= r1 > i1";
+    return r2 >= r1 ? NULL : "r2 >= r1";
 }
 
 
 int single_cell_check(const FileObject *file_obj, const cache_t *fastq_cache)
 {
-    /* paired-end single-cell data must have exactly 4 files */
-    if (file_obj->n != 4) {
+    if (file_obj->n < 1 || file_obj->n > 4) {
         fprintf(stderr,
                 "[FormatError:single_cell_check:213] "
-                "expected 4 single-cell files, but got %d!\n",
+                "expected 1 to 4 single-cell files, but got %d!\n",
                 file_obj->n);
         return -1;
     }
 
-    uint32_t tag_mask = 0;
-    info_t info[4] = {0};
+    uint32_t mask = 0;
+    const cache_t *by_tag[TAG_COUNT] = {0};
 
-    for (int i=0; i < file_obj->n; i++) {
+    for (int i = 0; i < file_obj->n; ++i) {
         const char *file_name = get_path_basename(file_obj->file_name[i]);
-
-        info[i].file_idx = i;
-        info[i].tag = detect_sc_tag(file_name);
-
-        if (info[i].tag == TAG_X) {
+        const tag_t tag = detect_sc_tag(file_name);
+        if (tag == TAG_X) {
             fprintf(stderr,
                     "[FormatError:single_cell_check:214] "
-                    "unrecognized read tag is detected from %s!\n",
-                    file_name);
+                    "unrecognized read tag is detected from %s!\n", file_name);
             return -2;
         }
-
-        if (tag_mask & TAG_MASK(info[i].tag)) {
+        if (mask & TAG_MASK(tag)) {
             fprintf(stderr,
                     "[FormatError:single_cell_check:215] "
-                    "duplicated tag (%s) is detected!\n",
-                    tag_name(info[i].tag));
+                    "duplicated tag (%s) is detected!\n", tag_name(tag));
             return -3;
         }
-
-        tag_mask |= TAG_MASK(info[i].tag);
-        info[i].avg_len = calc_avg_length(&fastq_cache[i]);
+        mask |= TAG_MASK(tag);
+        by_tag[tag] = &fastq_cache[i];
     }
 
-    const char *type_name = NULL;
-    const char *expect_order = NULL;
-    int (*check_func)(const info_t *) = NULL;
-
-    /* determine library type */
-    switch (tag_mask) {
-        case MASK_TYPE1:
-            type_name = "Single Cell Type1 (r1/r2/i1/i2)";
-            expect_order = "r2 > r1 > i1 >= i2";
-            check_func = single_cell_type1;
-            break;
-
-        case MASK_TYPE2:
-            type_name = "Single Cell Type2 (r1/r2/r3/i1)";
-            expect_order = "r1 >= r3 > r2 > i1";
-            check_func = single_cell_type2;
-            break;
-
-        default:
-            fprintf(stderr,
-                    "[FormatError:single_cell_check:216] "
-                    "unsupported single-cell tag combination!\n");
-            return -4;
-    }
-
-    qsort(info, 4, sizeof(info_t), cmp_avg_len);
-
-    if (!check_func(info)) {
+    if (!valid_sc_combination(mask)) {
         fprintf(stderr,
-                "[FormatError:single_cell_check:217] "
-                "incorrect single-cell file order detected!\n");
-
-        fprintf(stderr, "[*] Library Type : %s\n", type_name);
-        fprintf(stderr, "[*] Expected     : %s\n", expect_order);
-        fprintf(stderr,
-                "[*] Observed     : %s(%.1f) > %s(%.1f) > %s(%.1f) > %s(%.1f)\n",
-                tag_name(info[0].tag), info[0].avg_len,
-                tag_name(info[1].tag), info[1].avg_len,
-                tag_name(info[2].tag), info[2].avg_len,
-                tag_name(info[3].tag), info[3].avg_len);
-
-        return -5;
+                "[FormatError:single_cell_check:216] "
+                "unsupported single-cell tag combination!\n");
+        return -4;
     }
 
-    return 0;
+    /* Single-end sets have no cross-file length constraints. */
+    if (!(mask & TAG_MASK(TAG_R2))) return 0;
+
+    double avg[TAG_COUNT] = {0};
+    for (tag_t tag = TAG_R1; tag < TAG_COUNT; ++tag) {
+        if (by_tag[tag]) avg[tag] = calc_avg_length(by_tag[tag]);
+    }
+
+    const char *expected = check_sc_lengths(mask, avg);
+    if (!expected) return 0;
+
+    fprintf(stderr,
+            "[FormatError:single_cell_check:217] "
+            "incorrect single-cell file order detected!\n");
+
+    fprintf(stderr, "[*] Library Type : Single Cell %s (r1/r2",
+            (mask & TAG_MASK(TAG_R3)) ? "Type2" : "Type1");
+
+    for (tag_t tag = TAG_R3; tag < TAG_COUNT; ++tag) {
+        if (by_tag[tag]) fprintf(stderr, "/%s", tag_name(tag));
+    }
+    fprintf(stderr, ")\n");
+    fprintf(stderr, "[*] Expected     : %s\n", expected);
+    fprintf(stderr, "[*] Observed     :");
+    for (tag_t tag = TAG_R1; tag < TAG_COUNT; ++tag) {
+        if (by_tag[tag]) fprintf(stderr, " %s(%.4f)", tag_name(tag), avg[tag]);
+    }
+    fputc('\n', stderr);
+    return -5;
 }
