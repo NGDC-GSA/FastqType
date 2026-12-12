@@ -202,6 +202,12 @@ static int fastq_cache_read(const FileObject *file_obj, cache_t *fastq_cache)
             }
         }
     }
+    /* A nonempty cache is required by both length and memory estimates. */
+    if (fastq_cache[0].n == 0) {
+        fprintf(stderr, "[FormatError:fastq_cache_read:201] no complete reads in %s!\n",
+                get_path_basename(file_obj->file_name[0]));
+        return -2;
+    }
     /* check whether all caches have same number of reads */
     for (int i=1; i < file_obj->n; i++) {
         if(fastq_cache[i].n != fastq_cache[0].n) {
@@ -229,7 +235,7 @@ static int windows_break_check(const cache_t *fastq_cache, const int n_file)
 
         for (int i=0; i < fastq_cache[idx].n; i++) {
             r_seq = &f_reads[i].seq;
-            if (r_seq->s[r_seq->l-1] == '\r') goto error;
+            if (r_seq->l && r_seq->s[r_seq->l-1] == '\r') goto error;
         }
     }
     return 1;
