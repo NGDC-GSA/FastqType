@@ -143,3 +143,10 @@ Descrip:
 - Compare average read lengths only for sets containing R2. The comparisons
   use up to 10,000 cached reads per file and handle ties explicitly.
 - Report empty file lists and reject empty inputs with a nonzero exit status.
+
+### Bug Fixes
+
+- Fixed a Bloom filter memory estimate that was about 22% too low before
+  rounding. The sizing formula now uses `0.480453` for `(ln 2)^2`, replacing
+  `0.6185`. The 5 GiB rounding step is unchanged, so some inputs will still
+  report the same `BloomMemory` value.
