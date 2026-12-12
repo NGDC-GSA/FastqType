@@ -4,14 +4,14 @@ A lightweight tool for checking FASTQ submissions and estimating memory requirem
 
 
 __PROGRAM: FastqType__<br>
-__VERSION: 2.0.8__<br>
+__VERSION: 2.1.0__<br>
 __PLATFORM: Linux / macOS / Windows__<br>
 __ARCHITECTURE: x86_64 / ARM64__<br>
 __COMPILER: gcc / clang (C99)__<br>
 __AUTHOR: Xiaolong Zhang__<br>
 __EMAIL: zhangxiaolong@big.ac.cn__<br>
 __DATE:   2024-04-26__<br>
-__UPDATE: 2026-12-02__<br>
+__UPDATE: 2026-12-12__<br>
 __DEPENDENCE__<br>
 * __cmake (>= 3.16) and a C compiler (gcc or clang)__<br>
 * __zlib / libbz2 are bundled in the `external/` directory and built from source, no system library is needed__<br>
